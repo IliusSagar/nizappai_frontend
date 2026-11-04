@@ -24,7 +24,8 @@ export function LandingFooter({
   const finalBrandName = brandName || brandingName || BRANDING_CONFIG.defaultName;
   const finalLogoSrc = logoSrc || logoUrl || BRANDING_CONFIG.defaultLogo;
   const finalDomain = domain || finalBrandName.toLowerCase().replace(/\s+/g, '') + '.com';
-  const finalSupportEmail = supportEmail || `support@${finalDomain}`;
+  const finalSupportEmail = supportEmail || 'nizappai@gmail.com';
+  const finalSupportEmail2 = supportEmail || 'support@nizappai.com';
 
   return (
     <footer className="relative bg-white border-t border-[#E8E8E6] pt-16 pb-12 overflow-hidden z-10 text-sans text-left">
@@ -40,11 +41,11 @@ export function LandingFooter({
 
       <div className="max-w-[1240px] mx-auto px-4 sm:px-6 lg:px-8 relative z-10">
         
-        {/* Main Footer columns grid */}
-        <div className="grid grid-cols-2 md:grid-cols-5 gap-8 sm:gap-12 mb-12">
+        {/* Main Footer - 1 Row, 5 Columns */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-8 sm:gap-10 mb-12">
           
-          {/* Brand Col (Spans 2 columns on desktop) */}
-          <div className="col-span-2 space-y-4">
+          {/* Column 1 - Brand */}
+          <div className="space-y-4">
             <div className="flex items-center gap-2">
               <PlatformLogo 
                 className="w-7 h-7 object-contain max-h-7"
@@ -58,7 +59,58 @@ export function LandingFooter({
             </p>
           </div>
 
-          {/* Product Links Col */}
+
+          {/* Column 3 - Head Office */}
+          <div className="space-y-4">
+            <h4 className="text-[10px] font-black uppercase text-black tracking-wider">Head Office</h4>
+            <ul className="space-y-3 text-xs font-bold text-zinc-500">
+              <li className="flex items-start gap-2">
+                <span className="shrink-0">📍</span>
+                <span className="leading-relaxed">
+                  Sheikh Mujib Road, Agrabad Commercial Area, Chittagong.
+                </span>
+              </li>
+              <li className="flex items-center gap-2">
+                <span className="shrink-0">📞</span>
+                <a href="tel:01608506640" className="hover:text-black transition-colors">
+                  01608506640
+                </a>
+              </li>
+              <li className="flex items-center gap-2">
+                <span className="shrink-0">📞</span>
+                <a href="tel:+8809638662657" className="hover:text-black transition-colors">
+                  +8809638662657
+                </a>
+              </li>
+            </ul>
+          </div>
+
+          {/* Column 4 - Dinajpur Sub-Office */}
+          <div className="space-y-4">
+            <h4 className="text-[10px] font-black uppercase text-black tracking-wider">Dinajpur Sub-Office</h4>
+            <ul className="space-y-3 text-xs font-bold text-zinc-500">
+              <li className="flex items-start gap-2">
+                <span className="shrink-0">📍</span>
+                <span className="leading-relaxed">
+                  Nimnagar Balubari, HB Tower, Sadar, Dinajpur.
+                </span>
+              </li>
+              <li className="flex items-start gap-2">
+                <span className="shrink-0">✉️</span>
+                <a href={`mailto:${finalSupportEmail}`} className="hover:text-black transition-colors break-all">
+                  {finalSupportEmail}
+                </a>
+              </li>
+              <li className="flex items-start gap-2">
+                <span className="shrink-0">✉️</span>
+                <a href={`mailto:${finalSupportEmail2}`} className="hover:text-black transition-colors break-all">
+                  {finalSupportEmail2}
+                </a>
+              </li>
+            </ul>
+          </div>
+
+           {/* Column 2 - Product Links */}
           <div className="space-y-4">
             <h4 className="text-[10px] font-black uppercase text-black tracking-wider">Product</h4>
             <ul className="space-y-2 text-xs font-bold text-zinc-500">
@@ -77,19 +129,7 @@ export function LandingFooter({
             </ul>
           </div>
 
-          {/* Support Links Col */}
-          <div className="space-y-4">
-            <h4 className="text-[10px] font-black uppercase text-black tracking-wider">Support</h4>
-            <ul className="space-y-2 text-xs font-bold text-zinc-500">
-              <li>
-                <a href={`mailto:${finalSupportEmail}`} className="hover:text-black transition-colors block truncate max-w-[200px]">
-                  {finalSupportEmail}
-                </a>
-              </li>
-            </ul>
-          </div>
-
-          {/* Legal & Company Links Col */}
+          {/* Column 5 - Legal & Company Links */}
           <div className="space-y-4">
             <h4 className="text-[10px] font-black uppercase text-black tracking-wider">Company & Legal</h4>
             <ul className="space-y-2 text-xs font-bold text-zinc-500">
