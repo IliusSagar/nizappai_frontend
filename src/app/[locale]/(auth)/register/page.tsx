@@ -81,8 +81,14 @@ export default function RegisterPage() {
         toast.success(t('registerHeading'), {
           description: data.message || t('workspaceCreated'),
         });
-        // Success redirect
-        router.push(`/verify-email?email=${encodeURIComponent(email)}`);
+
+        // Save token to local storage so user remains logged in
+        if (data.token) {
+          localStorage.setItem('token', data.token);
+        }
+
+        // Success redirect straight to dashboard (bypassing email verification)[cite: 49]
+        router.push('/dashboard');
       } else {
         if (res.status === 422 && data.errors) {
           setFieldErrors(data.errors);
