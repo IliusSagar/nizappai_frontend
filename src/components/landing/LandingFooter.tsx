@@ -9,14 +9,20 @@ interface LandingFooterProps {
   brandName?: string;
   logoSrc?: string;
   supportEmail?: string;
+  supportEmail2?: string;
   domain?: string;
+  tradeLicense?: string;
+  tinNumber?: string;
 }
 
 export function LandingFooter({ 
   brandName,
   logoSrc,
   supportEmail,
-  domain
+  supportEmail2,
+  domain,
+  tradeLicense = '7734985022604646',
+  tinNumber = '818376774926'
 }: LandingFooterProps) {
   const { brandingName, logoUrl } = useBranding();
   const currentYear = new Date().getFullYear();
@@ -25,7 +31,7 @@ export function LandingFooter({
   const finalLogoSrc = logoSrc || logoUrl || BRANDING_CONFIG.defaultLogo;
   const finalDomain = domain || finalBrandName.toLowerCase().replace(/\s+/g, '') + '.com';
   const finalSupportEmail = supportEmail || 'nizappai@gmail.com';
-  const finalSupportEmail2 = supportEmail || 'support@nizappai.com';
+  const finalSupportEmail2 = supportEmail2 || 'support@nizappai.com';
 
   return (
     <footer className="relative bg-white border-t border-[#E8E8E6] pt-16 pb-12 overflow-hidden z-10 text-sans text-left">
@@ -73,7 +79,7 @@ export function LandingFooter({
               <li className="flex items-center gap-2">
                 <span className="shrink-0">📞</span>
                 <a href="tel:01608506640" className="hover:text-black transition-colors">
-                  01608506640
+                  +88001608506640
                 </a>
               </li>
               <li className="flex items-center gap-2">
@@ -82,6 +88,7 @@ export function LandingFooter({
                   +8809638662657
                 </a>
               </li>
+             
             </ul>
           </div>
 
@@ -95,12 +102,12 @@ export function LandingFooter({
                   Nimnagar Balubari, HB Tower, Sadar, Dinajpur.
                 </span>
               </li>
-              <li className="flex items-start gap-2">
+              {/* <li className="flex items-start gap-2">
                 <span className="shrink-0">✉️</span>
                 <a href={`mailto:${finalSupportEmail}`} className="hover:text-black transition-colors break-all">
                   {finalSupportEmail}
                 </a>
-              </li>
+              </li> */}
               <li className="flex items-start gap-2">
                 <span className="shrink-0">✉️</span>
                 <a href={`mailto:${finalSupportEmail2}`} className="hover:text-black transition-colors break-all">
@@ -156,7 +163,11 @@ export function LandingFooter({
         {/* Bottom copyright segment */}
         <div className="pt-8 border-t border-[#E8E8E6] flex flex-col sm:flex-row justify-between items-center gap-4 text-[10px] font-bold text-zinc-400">
           <p>© {currentYear} {finalBrandName}. All rights reserved.</p>
-          <div className="flex items-center gap-4">
+          <div className="flex flex-wrap items-center justify-center gap-3 sm:gap-4">
+            <span>Trade License: <strong className="text-zinc-600 font-semibold">{tradeLicense}</strong></span>
+            <span>•</span>
+            <span>TIN Certificate: <strong className="text-zinc-600 font-semibold">{tinNumber}</strong></span>
+            <span>•</span>
             <span className="hover:text-black transition-colors select-none">{finalDomain}</span>
             <span>•</span>
             <span className="hover:text-black transition-colors select-none">Secure SSL Encrypted</span>
