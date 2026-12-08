@@ -5,20 +5,20 @@ import Image from 'next/image';
 import { useSearchParams } from 'next/navigation';
 import { fetchWithCsrf } from '@/lib/api';
 import { toast } from 'sonner';
-import { 
-  ArrowLeft, 
-  Save, 
-  Clock, 
-  Sparkles, 
-  Upload, 
-  Link2, 
-  X, 
-  Check, 
-  AlertCircle, 
+import {
+  ArrowLeft,
+  Save,
+  Clock,
+  Sparkles,
+  Upload,
+  Link2,
+  X,
+  Check,
+  AlertCircle,
   AlertTriangle,
-  Calendar, 
-  RefreshCw, 
-  FileText, 
+  Calendar,
+  RefreshCw,
+  FileText,
   Image as ImageIcon,
   CheckCircle2,
   Trash2,
@@ -38,7 +38,7 @@ import {
   Film,
   Video,
   Play,
-  Repeat2
+  Repeat2,
 } from 'lucide-react';
 import { useHeaderStore } from '@/store/useHeaderStore';
 import SimpleLoader from '@/components/ui/SimpleLoader';
@@ -102,9 +102,12 @@ export default function SocialPostComposerPage() {
     }
   };
 
-  // AI Post Metadata (if post draft was generated via AI on Social Posts page)
+  // AI Post Metadata & Inline Title/Content Generator State (only updates title & content)
   const [aiPrompt, setAiPrompt] = useState<string | null>(null);
   const [aiModel, setAiModel] = useState<string | null>(null);
+  const [showAiGenerator, setShowAiGenerator] = useState(false);
+  const [aiTopicInput, setAiTopicInput] = useState('');
+  const [generatingAi, setGeneratingAi] = useState(false);
 
   // Preview State
   const [activePreviewTab, setActivePreviewTab] = useState<'instagram' | 'facebook' | 'tiktok' | 'linkedin'>('instagram');
@@ -138,7 +141,7 @@ export default function SocialPostComposerPage() {
 
           // If not editing, default select all available channels
           if (!editId && channelsList.length > 0) {
-            setSelectedChannelIds(channelsList.map(c => c.id));
+            setSelectedChannelIds(channelsList.map((c) => c.id));
           }
         }
 
@@ -249,6 +252,57 @@ export default function SocialPostComposerPage() {
     initData();
   }, [editId]);
 
+  // Generate ONLY Title & Content with AI
+  const handleGenerateAiTitleContent = async () => {
+    const promptValue = aiTopicInput.trim() || title.trim();
+    if (!promptValue) {
+      toast.error('Please enter a topic or prompt to generate title and content.');
+      return;
+    }
+
+    setGeneratingAi(true);
+    try {
+      const selectedPlatforms = availableChannels
+        .filter((ch) => selectedChannelIds.includes(ch.id))
+        .map((ch) => ch.platform || ch.channel_type);
+
+      const res = await fetchWithCsrf('/social-posts/generate-ai', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          prompt: promptValue,
+          platforms: selectedPlatforms,
+          post_type: postType,
+          fields: ['title', 'content'],
+        }),
+      });
+
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        toast.error(data.message || 'Failed to generate AI title and content.');
+        return;
+      }
+
+      if (typeof data.title === 'string' && data.title.trim()) {
+        setTitle(data.title.trim());
+      }
+      if (typeof data.content === 'string' && data.content.trim()) {
+        setContent(data.content.trim());
+      }
+
+      setAiPrompt(promptValue);
+      if (data.model) setAiModel(data.model);
+
+      setShowAiGenerator(false);
+      setAiTopicInput('');
+      toast.success('AI title and content generated!');
+    } catch {
+      toast.error('Network error generating AI title and content.');
+    } finally {
+      setGeneratingAi(false);
+    }
+  };
+
   // Set Global Header
   useEffect(() => {
     setCustomHeader(
@@ -318,10 +372,8 @@ export default function SocialPostComposerPage() {
 
   // Channel Selection Toggle
   const toggleChannel = (channelId: number) => {
-    setSelectedChannelIds(prev =>
-      prev.includes(channelId)
-        ? prev.filter(id => id !== channelId)
-        : [...prev, channelId]
+    setSelectedChannelIds((prev) =>
+      prev.includes(channelId) ? prev.filter((id) => id !== channelId) : [...prev, channelId]
     );
   };
 
@@ -408,12 +460,12 @@ export default function SocialPostComposerPage() {
     }
 
     // TikTok Content Posting API requires at least one video attachment
-    const hasTikTokSelected = selectedChannelIds.some(id => {
-      const ch = availableChannels.find(c => c.id === id);
+    const hasTikTokSelected = selectedChannelIds.some((id) => {
+      const ch = availableChannels.find((c) => c.id === id);
       return ch?.platform === 'tiktok' || ch?.channel_type === 'tiktok';
     });
     if (hasTikTokSelected) {
-      const hasVideo = mediaUrls.some(u => isVideoMedia(u, postType));
+      const hasVideo = mediaUrls.some((u) => isVideoMedia(u, postType));
       if (!hasVideo) {
         toast.error(t('toastTikTokVideoRequired') || 'TikTok Content Posting API requires a video file (.mp4, .mov, etc.)');
         return;
@@ -459,7 +511,12 @@ export default function SocialPostComposerPage() {
 
       if (res.ok) {
         const data = await res.json();
-        toast.success(data.message || (targetTiming === 'scheduled' ? (t('postScheduledSuccess') || 'Post scheduled successfully!') : (t('postSavedSuccess') || 'Post saved successfully!')));
+        toast.success(
+          data.message ||
+            (targetTiming === 'scheduled'
+              ? t('postScheduledSuccess') || 'Post scheduled successfully!'
+              : t('postSavedSuccess') || 'Post saved successfully!')
+        );
         router.push('/social-posts');
       } else {
         const err = await res.json();
@@ -477,11 +534,11 @@ export default function SocialPostComposerPage() {
   }
 
   // Selected Channels Info for preview
-  const primarySelectedChannel = availableChannels.find(c => selectedChannelIds.includes(c.id)) || availableChannels[0];
+  const primarySelectedChannel =
+    availableChannels.find((c) => selectedChannelIds.includes(c.id)) || availableChannels[0];
 
   return (
     <div className="w-full bg-white font-sans text-zinc-950 select-none flex-1 overflow-y-auto animate-fade-in text-left">
-      
       {/* Warning if no channels connected */}
       {availableChannels.length === 0 && (
         <div className="border-b border-amber-200/80 bg-amber-50/70 px-6 sm:px-8 py-4 flex items-start justify-between gap-4 select-none">
@@ -504,11 +561,9 @@ export default function SocialPostComposerPage() {
         </div>
       )}
 
-      <div className="grid grid-cols-1 lg:grid-cols-12 w-full items-start">
-        
+      <div className="grid grid-cols-1 lg:grid-cols-12 w-full min-h-[calc(100vh-4rem)] items-stretch">
         {/* LEFT COLUMN: COMPOSER CONTROLS (7 Cols) - END-TO-END DIVIDER LAYOUT */}
         <div className="lg:col-span-7 divide-y divide-[#E8E8E6] lg:border-r border-[#E8E8E6]">
-
           {/* 1. CHANNEL SELECTION (Instagram, Facebook & TikTok) */}
           <div className="px-6 sm:px-8 py-7 space-y-4">
             <div className="flex items-center justify-between">
@@ -527,7 +582,11 @@ export default function SocialPostComposerPage() {
 
             {availableChannels.length === 0 ? (
               <div className="p-4 border border-dashed border-[#E8E8E6] rounded-lg text-center text-xs text-zinc-400 font-medium">
-                {t('noChannelsConnected')} <Link href="/channels" className="text-black font-bold underline">{t('goToChannels')}</Link>.
+                {t('noChannelsConnected')}{' '}
+                <Link href="/channels" className="text-black font-bold underline">
+                  {t('goToChannels')}
+                </Link>
+                .
               </div>
             ) : (
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
@@ -565,16 +624,26 @@ export default function SocialPostComposerPage() {
                         <div className="min-w-0">
                           <span className="text-xs font-bold text-zinc-950 block truncate">{ch.name}</span>
                           <span className="text-[10px] text-zinc-400 font-medium truncate block">
-                            {ch.handle ? `@${ch.handle}` : (ch.channel_type === 'instagram' ? 'Instagram Business' : ch.channel_type === 'tiktok' ? 'TikTok Account' : ch.channel_type === 'linkedin' ? 'LinkedIn Page/Profile' : 'Facebook Page')}
+                            {ch.handle
+                              ? `@${ch.handle}`
+                              : ch.channel_type === 'instagram'
+                              ? 'Instagram Business'
+                              : ch.channel_type === 'tiktok'
+                              ? 'TikTok Account'
+                              : ch.channel_type === 'linkedin'
+                              ? 'LinkedIn Page/Profile'
+                              : 'Facebook Page'}
                           </span>
                         </div>
                       </div>
 
-                      <div className={`h-4.5 w-4.5 rounded-full border flex items-center justify-center shrink-0 transition-colors ${
-                        isSelected
-                          ? 'bg-[#0A0A0A] border-[#0A0A0A] text-white'
-                          : 'border-zinc-300 bg-white'
-                      }`}>
+                      <div
+                        className={`h-4.5 w-4.5 rounded-full border flex items-center justify-center shrink-0 transition-colors ${
+                          isSelected
+                            ? 'bg-[#0A0A0A] border-[#0A0A0A] text-white'
+                            : 'border-zinc-300 bg-white'
+                        }`}
+                      >
                         {isSelected && <Check className="h-3 w-3 stroke-[3]" />}
                       </div>
                     </button>
@@ -584,9 +653,9 @@ export default function SocialPostComposerPage() {
             )}
           </div>
 
-          {/* 2. POST DETAILS (Title & Content) */}
+          {/* 2. POST DETAILS (Title & Content + AI Title/Content Generator) */}
           <div className="px-6 sm:px-8 py-7 space-y-4">
-            <div className="flex items-center justify-between">
+            <div className="flex items-center justify-between gap-2">
               <div>
                 <h3 className="text-xs font-bold text-zinc-955 uppercase tracking-wider">
                   {t('postDetails')}
@@ -595,10 +664,76 @@ export default function SocialPostComposerPage() {
                   Define reference title and public post caption
                 </p>
               </div>
-              <span className="text-[10px] text-zinc-400 font-medium">
-                {content.length} characters (IG max: 2,200)
-              </span>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowAiGenerator((prev) => !prev);
+                    if (!aiTopicInput && title.trim()) {
+                      setAiTopicInput(title.trim());
+                    }
+                  }}
+                  className="h-7 px-2.5 rounded-[5px] border border-[#E8E8E6] bg-white hover:bg-[#F5F5F5] text-[10.5px] font-semibold text-zinc-700 hover:text-black transition-colors flex items-center gap-1 cursor-pointer"
+                >
+                  <Sparkles className="h-3 w-3" />
+                  <span>AI Title & Content</span>
+                </button>
+                <span className="text-[10px] text-zinc-400 font-medium">
+                  {content.length} characters (IG max: 2,200)
+                </span>
+              </div>
             </div>
+
+            {showAiGenerator && (
+              <div className="p-3 bg-[#F5F5F5] border border-[#E8E8E6] rounded-md space-y-2">
+                <div className="flex items-center justify-between">
+                  <span className="text-[10px] font-semibold uppercase tracking-wider text-zinc-500">
+                    Generate Post Title & Content with AI
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setShowAiGenerator(false)}
+                    className="p-0.5 text-zinc-400 hover:text-black cursor-pointer"
+                    title="Close"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+                <div className="flex items-center gap-2">
+                  <input
+                    type="text"
+                    value={aiTopicInput}
+                    onChange={(e) => setAiTopicInput(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        e.preventDefault();
+                        handleGenerateAiTitleContent();
+                      }
+                    }}
+                    placeholder="Enter topic or prompt for title & content..."
+                    className="flex-1 h-8 px-2.5 bg-white border border-[#E8E8E6] rounded-md text-xs font-medium focus:outline-none focus:border-black text-black"
+                  />
+                  <button
+                    type="button"
+                    disabled={generatingAi}
+                    onClick={handleGenerateAiTitleContent}
+                    className="h-8 px-3 bg-[#0A0A0A] hover:bg-zinc-900 text-white disabled:opacity-50 text-xs font-semibold rounded-[6px] flex items-center gap-1.5 cursor-pointer shrink-0"
+                  >
+                    {generatingAi ? (
+                      <>
+                        <RefreshCw className="h-3 w-3 animate-spin" />
+                        <span>Generating...</span>
+                      </>
+                    ) : (
+                      <>
+                        <Sparkles className="h-3 w-3" />
+                        <span>Generate</span>
+                      </>
+                    )}
+                  </button>
+                </div>
+              </div>
+            )}
 
             {/* Title */}
             <div className="space-y-1.5">
@@ -626,7 +761,7 @@ export default function SocialPostComposerPage() {
                     <button
                       type="button"
                       key={tag}
-                      onClick={() => setContent(prev => prev ? `${prev} ${tag}` : tag)}
+                      onClick={() => setContent((prev) => (prev ? `${prev} ${tag}` : tag))}
                       className="text-[10px] font-semibold text-zinc-600 hover:text-black bg-zinc-100 hover:bg-zinc-200 px-2 py-0.5 rounded-[4px] border border-zinc-200/60 transition-colors cursor-pointer"
                     >
                       {tag}
@@ -664,7 +799,7 @@ export default function SocialPostComposerPage() {
                   className="h-7.5 px-3 rounded-[6px] border border-[#E8E8E6] bg-white hover:bg-zinc-50 text-xs font-semibold text-zinc-700 hover:text-black transition-all flex items-center gap-1.5 cursor-pointer shadow-3xs"
                 >
                   <Link2 className="h-3.5 w-3.5" />
-                  <span>{showUrlInput ? (tCommon('cancel') || 'Cancel') : t('orPasteUrl')}</span>
+                  <span>{showUrlInput ? tCommon('cancel') || 'Cancel' : t('orPasteUrl')}</span>
                 </button>
               </div>
             </div>
@@ -680,14 +815,18 @@ export default function SocialPostComposerPage() {
                     : 'bg-white border-[#E8E8E6] hover:border-zinc-300 hover:bg-[#FAFAFA]/50'
                 }`}
               >
-                <div className={`h-8 w-8 rounded-lg flex items-center justify-center shrink-0 transition-colors ${
-                  postType === 'feed_post' ? 'bg-zinc-950 text-white' : 'bg-zinc-100 text-zinc-600'
-                }`}>
+                <div
+                  className={`h-8 w-8 rounded-lg flex items-center justify-center shrink-0 transition-colors ${
+                    postType === 'feed_post' ? 'bg-zinc-950 text-white' : 'bg-zinc-100 text-zinc-600'
+                  }`}
+                >
                   <ImageIcon className="h-4 w-4" />
                 </div>
                 <div className="flex-1 min-w-0">
                   <div className="flex items-center justify-between">
-                    <span className="text-xs font-bold text-zinc-950 block truncate">{t('postTypeFeed') || 'Feed Post'}</span>
+                    <span className="text-xs font-bold text-zinc-950 block truncate">
+                      {t('postTypeFeed') || 'Feed Post'}
+                    </span>
                     {postType === 'feed_post' && <Check className="h-3 w-3 text-zinc-950 stroke-[3]" />}
                   </div>
                   <span className="text-[10px] text-zinc-400 font-medium truncate block">
@@ -705,14 +844,18 @@ export default function SocialPostComposerPage() {
                     : 'bg-white border-[#E8E8E6] hover:border-zinc-300 hover:bg-[#FAFAFA]/50'
                 }`}
               >
-                <div className={`h-8 w-8 rounded-lg flex items-center justify-center shrink-0 transition-colors ${
-                  postType === 'reel' ? 'bg-zinc-950 text-white' : 'bg-zinc-100 text-zinc-600'
-                }`}>
+                <div
+                  className={`h-8 w-8 rounded-lg flex items-center justify-center shrink-0 transition-colors ${
+                    postType === 'reel' ? 'bg-zinc-950 text-white' : 'bg-zinc-100 text-zinc-600'
+                  }`}
+                >
                   <Film className="h-4 w-4" />
                 </div>
                 <div className="flex-1 min-w-0">
                   <div className="flex items-center justify-between">
-                    <span className="text-xs font-bold text-zinc-950 block truncate">{t('postTypeReel') || 'Reel / Video'}</span>
+                    <span className="text-xs font-bold text-zinc-950 block truncate">
+                      {t('postTypeReel') || 'Reel / Video'}
+                    </span>
                     {postType === 'reel' && <Check className="h-3 w-3 text-zinc-950 stroke-[3]" />}
                   </div>
                   <span className="text-[10px] text-zinc-400 font-medium truncate block">
@@ -735,683 +878,182 @@ export default function SocialPostComposerPage() {
                 <button
                   type="button"
                   onClick={handleAddMediaUrl}
-                  className="h-8 px-3.5 bg-[#0A0A0A] hover:bg-zinc-900 text-white text-xs font-semibold rounded-[6px] shadow-3xs transition-all cursor-pointer flex items-center justify-center shrink-0"
+                  className="h-8 px-3 bg-black hover:bg-neutral-800 text-white text-xs font-bold rounded-md transition-colors cursor-pointer"
                 >
-                  {t('applyUrl')}
+                  Add
                 </button>
               </div>
             )}
 
-            {/* Current Media Preview or Dropzone */}
-            {mediaUrls.length > 0 ? (
-              <div className="flex items-start gap-4 p-3.5 bg-[#FAFAFA] border border-[#E8E8E6] rounded-xl">
-                <div className="h-24 w-24 rounded-lg border border-[#E8E8E6] overflow-hidden bg-zinc-950 shrink-0 relative flex items-center justify-center">
-                  {isVideoMedia(mediaUrls[0], postType) ? (
-                    <video
-                      src={resolveMediaUrl(mediaUrls[0])}
-                      className="h-full w-full object-cover"
-                      controls
-                      playsInline
-                    />
-                  ) : (
-                    <img
-                      src={resolveMediaUrl(mediaUrls[0])}
-                      alt="Attached preview"
-                      className="h-full w-full object-cover"
-                      onError={(e) => {
-                        (e.target as HTMLElement).style.display = 'none';
-                      }}
-                    />
-                  )}
+            {/* Media Upload Zone */}
+            <input
+              type="file"
+              ref={fileInputRef}
+              onChange={handleFileUpload}
+              accept="image/*,video/*"
+              className="hidden"
+            />
+
+            {mediaUrls.length === 0 ? (
+              <div
+                onClick={() => fileInputRef.current?.click()}
+                className="border-2 border-dashed border-[#E8E8E6] hover:border-zinc-400 bg-[#FAFAFA] hover:bg-zinc-50 rounded-xl p-6 text-center cursor-pointer transition-all space-y-2 group"
+              >
+                <div className="h-10 w-10 rounded-full bg-white border border-[#E8E8E6] flex items-center justify-center mx-auto text-zinc-500 group-hover:text-black transition-colors shadow-3xs">
+                  {isUploadingMedia ? <RefreshCw className="h-5 w-5 animate-spin" /> : <Upload className="h-5 w-5" />}
                 </div>
-                <div className="flex-1 space-y-1 text-left">
-                  <div className="flex items-center gap-1.5 flex-wrap">
-                    <span className="text-xs font-bold text-zinc-955 block truncate">{t('mediaAttachment')}</span>
-                    {isVideoMedia(mediaUrls[0], postType) ? (
-                      <span className="inline-flex items-center gap-1 bg-zinc-900 text-white text-[9.5px] font-semibold px-2 py-0.5 rounded-full">
-                        <Film className="h-2.5 w-2.5" />
-                        {t('reelBadge') || 'Reel / Video'}
-                      </span>
-                    ) : (
-                      <span className="inline-flex items-center gap-1 bg-zinc-100 text-zinc-700 border border-zinc-200 text-[9.5px] font-semibold px-2 py-0.5 rounded-full">
-                        <ImageIcon className="h-2.5 w-2.5" />
-                        Image
-                      </span>
-                    )}
-                  </div>
-                  <span className="text-[10px] text-zinc-400 font-mono block truncate max-w-sm">
-                    {mediaUrls[0]}
-                  </span>
-                  <div className="pt-2">
-                    <button
-                      type="button"
-                      onClick={() => setMediaUrls([])}
-                      className="inline-flex items-center gap-1 text-[10.5px] font-semibold text-red-600 hover:underline cursor-pointer"
-                    >
-                      <Trash2 className="h-3 w-3" />
-                      <span>{t('clearMedia')}</span>
-                    </button>
-                  </div>
+                <div>
+                  <p className="text-xs font-bold text-zinc-800">
+                    {isUploadingMedia ? 'Uploading media file...' : 'Click to upload image or video'}
+                  </p>
+                  <p className="text-[10.5px] text-zinc-400 font-medium mt-0.5">
+                    MP4, MOV, WebM (up to 100MB) or JPG, PNG, WebP (up to 10MB)
+                  </p>
                 </div>
               </div>
             ) : (
-              /* Dropzone */
-              <div
-                onClick={() => fileInputRef.current?.click()}
-                className="border-2 border-dashed border-[#E8E8E6] hover:border-black rounded-xl p-6 text-center cursor-pointer transition-colors bg-[#FAFAFA]/50 hover:bg-zinc-50"
-              >
-                <input
-                  type="file"
-                  ref={fileInputRef}
-                  onChange={handleFileUpload}
-                  accept="image/png,image/jpeg,image/webp,video/mp4,video/quicktime,video/webm"
-                  className="hidden"
-                />
-                <div className="space-y-2">
-                  <div className="h-9 w-9 rounded-full bg-white border border-[#E8E8E6] flex items-center justify-center mx-auto text-zinc-500 shadow-3xs">
-                    {isUploadingMedia ? <RefreshCw className="h-4 w-4 animate-spin text-black" /> : <Upload className="h-4 w-4" />}
-                  </div>
-                  <div>
-                    <span className="text-xs font-bold text-zinc-900 block">
-                      {isUploadingMedia ? tCommon('loading') : t('mediaUploadPrompt')}
-                    </span>
-                    <span className="text-[10.5px] text-zinc-400 font-medium">
-                      {t('mediaUploadSubtext')}
-                    </span>
-                  </div>
-                </div>
+              <div className="relative rounded-xl border border-[#E8E8E6] overflow-hidden bg-zinc-950 aspect-video flex items-center justify-center">
+                {isVideoMedia(mediaUrls[0], postType) ? (
+                  <video src={resolveMediaUrl(mediaUrls[0])} controls className="max-h-full max-w-full object-contain" />
+                ) : (
+                  <img src={resolveMediaUrl(mediaUrls[0])} alt="Attached Media" className="max-h-full max-w-full object-contain" />
+                )}
+                <button
+                  type="button"
+                  onClick={() => setMediaUrls([])}
+                  className="absolute top-2.5 right-2.5 p-1.5 rounded-full bg-black/70 hover:bg-black text-white backdrop-blur-xs transition-colors cursor-pointer"
+                  title="Remove media"
+                >
+                  <Trash2 className="h-4 w-4" />
+                </button>
               </div>
             )}
           </div>
 
-          {/* 4. PUBLISHING TIMING */}
+          {/* 4. PUBLISHING OPTIONS */}
           <div className="px-6 sm:px-8 py-7 space-y-4">
-            <div>
+            <div className="flex items-center justify-between">
               <h3 className="text-xs font-bold text-zinc-955 uppercase tracking-wider">
-                {t('deliveryTiming')}
+                Publishing Options
               </h3>
-              <p className="text-[11px] text-zinc-400 font-medium mt-0.5">
-                Choose whether to publish immediately, schedule for later, or save as draft
-              </p>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-              {/* Immediate */}
-              <button
-                type="button"
-                onClick={() => setTimingType('immediate')}
-                className={`p-4 rounded-xl border text-left transition-all cursor-pointer flex flex-col justify-between gap-3 group ${
-                  timingType === 'immediate'
-                    ? 'bg-zinc-50/60 border-zinc-950 shadow-3xs ring-1 ring-zinc-950/10'
-                    : 'bg-white border-[#E8E8E6] hover:border-zinc-300 hover:bg-[#FAFAFA]/50'
-                }`}
-              >
-                <div className="flex items-center justify-between w-full">
-                  <div className={`h-8 w-8 rounded-lg flex items-center justify-center transition-colors ${
-                    timingType === 'immediate' ? 'bg-zinc-950 text-white' : 'bg-zinc-100 text-zinc-600 group-hover:bg-zinc-200/70'
-                  }`}>
-                    <Send className="h-4 w-4" />
-                  </div>
-                  <div className={`h-4.5 w-4.5 rounded-full flex items-center justify-center transition-colors ${
-                    timingType === 'immediate' ? 'bg-zinc-950 text-white' : 'border border-zinc-300 bg-white'
-                  }`}>
-                    {timingType === 'immediate' && <Check className="h-3 w-3 stroke-[3]" />}
-                  </div>
-                </div>
-                <div>
-                  <span className="text-xs font-bold text-zinc-950 block">{t('postImmediately')}</span>
-                  <span className="text-[11px] text-zinc-400 font-medium leading-relaxed block mt-0.5">
-                    {t('postImmediatelyDesc')}
-                  </span>
-                </div>
-              </button>
-
-              {/* Scheduled */}
-              <button
-                type="button"
-                onClick={() => setTimingType('scheduled')}
-                className={`p-4 rounded-xl border text-left transition-all cursor-pointer flex flex-col justify-between gap-3 group ${
-                  timingType === 'scheduled'
-                    ? 'bg-zinc-50/60 border-zinc-950 shadow-3xs ring-1 ring-zinc-950/10'
-                    : 'bg-white border-[#E8E8E6] hover:border-zinc-300 hover:bg-[#FAFAFA]/50'
-                }`}
-              >
-                <div className="flex items-center justify-between w-full">
-                  <div className={`h-8 w-8 rounded-lg flex items-center justify-center transition-colors ${
-                    timingType === 'scheduled' ? 'bg-zinc-950 text-white' : 'bg-zinc-100 text-zinc-600 group-hover:bg-zinc-200/70'
-                  }`}>
-                    <Clock className="h-4 w-4" />
-                  </div>
-                  <div className={`h-4.5 w-4.5 rounded-full flex items-center justify-center transition-colors ${
-                    timingType === 'scheduled' ? 'bg-zinc-950 text-white' : 'border border-zinc-300 bg-white'
-                  }`}>
-                    {timingType === 'scheduled' && <Check className="h-3 w-3 stroke-[3]" />}
-                  </div>
-                </div>
-                <div>
-                  <span className="text-xs font-bold text-zinc-950 block">{t('scheduleForLater')}</span>
-                  <span className="text-[11px] text-zinc-400 font-medium leading-relaxed block mt-0.5">
-                    {t('scheduleForLaterDesc')}
-                  </span>
-                </div>
-              </button>
-
-              {/* Draft */}
-              <button
-                type="button"
-                onClick={() => setTimingType('draft')}
-                className={`p-4 rounded-xl border text-left transition-all cursor-pointer flex flex-col justify-between gap-3 group ${
-                  timingType === 'draft'
-                    ? 'bg-zinc-50/60 border-zinc-950 shadow-3xs ring-1 ring-zinc-950/10'
-                    : 'bg-white border-[#E8E8E6] hover:border-zinc-300 hover:bg-[#FAFAFA]/50'
-                }`}
-              >
-                <div className="flex items-center justify-between w-full">
-                  <div className={`h-8 w-8 rounded-lg flex items-center justify-center transition-colors ${
-                    timingType === 'draft' ? 'bg-zinc-950 text-white' : 'bg-zinc-100 text-zinc-600 group-hover:bg-zinc-200/70'
-                  }`}>
-                    <FileText className="h-4 w-4" />
-                  </div>
-                  <div className={`h-4.5 w-4.5 rounded-full flex items-center justify-center transition-colors ${
-                    timingType === 'draft' ? 'bg-zinc-950 text-white' : 'border border-zinc-300 bg-white'
-                  }`}>
-                    {timingType === 'draft' && <Check className="h-3 w-3 stroke-[3]" />}
-                  </div>
-                </div>
-                <div>
-                  <span className="text-xs font-bold text-zinc-950 block">{t('saveDraft')}</span>
-                  <span className="text-[11px] text-zinc-400 font-medium leading-relaxed block mt-0.5">
-                    {t('saveDraftDesc')}
-                  </span>
-                </div>
-              </button>
-            </div>
-
-          </div>
-
-          {/* 6. SCHEDULE DATE & TIME (When Scheduled selected) - SEPARATE DIVIDED SECTION (End-to-End Divider) */}
-          {timingType === 'scheduled' && (
-            <div className="px-6 sm:px-8 py-7 space-y-4 animate-fade-in">
-              <div className="flex items-center justify-between">
-                <div>
-                  <h3 className="text-xs font-bold text-zinc-955 uppercase tracking-wider">
-                    {t('schedulePost') || 'Publishing Schedule'}
-                  </h3>
-                  <p className="text-[11px] text-zinc-400 font-medium mt-0.5">
-                    Specify the date and time for automatic dispatch
-                  </p>
-                </div>
-                <span className="text-[10px] font-medium text-zinc-400">
-                  {Intl.DateTimeFormat().resolvedOptions().timeZone}
+              {getFormattedScheduleString() && timingType === 'scheduled' && (
+                <span className="text-[10.5px] font-semibold text-zinc-500">
+                  {getFormattedScheduleString()}
                 </span>
-              </div>
+              )}
+            </div>
 
-              {/* Date & Time Inputs */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-                <div className="space-y-1.5">
-                  <label className="text-[10px] text-zinc-500 font-semibold uppercase tracking-wider block">
-                    {t('postDate')}
-                  </label>
+            <div className="grid grid-cols-3 gap-2.5">
+              {[
+                { id: 'immediate', title: 'Post Now', icon: Send },
+                { id: 'scheduled', title: 'Schedule', icon: Clock },
+                { id: 'draft', title: 'Save Draft', icon: Save },
+              ].map((item) => {
+                const Icon = item.icon;
+                const isSel = timingType === item.id;
+                return (
+                  <button
+                    type="button"
+                    key={item.id}
+                    onClick={() => setTimingType(item.id as 'immediate' | 'scheduled' | 'draft')}
+                    className={`p-3 rounded-lg border text-center transition-all cursor-pointer flex flex-col items-center gap-1.5 ${
+                      isSel
+                        ? 'bg-zinc-950 border-zinc-950 text-white shadow-3xs'
+                        : 'bg-white border-[#E8E8E6] text-zinc-700 hover:border-zinc-300'
+                    }`}
+                  >
+                    <Icon className="h-4 w-4" />
+                    <span className="text-xs font-bold">{item.title}</span>
+                  </button>
+                );
+              })}
+            </div>
+
+            {timingType === 'scheduled' && (
+              <div className="grid grid-cols-2 gap-3 pt-2">
+                <div className="space-y-1">
+                  <label className="text-[10px] text-zinc-500 font-semibold uppercase tracking-wider block">Date</label>
                   <input
                     type="date"
                     value={scheduleDate}
                     onChange={(e) => setScheduleDate(e.target.value)}
-                    className="w-full h-9 px-3 bg-[#F5F5F5] border border-[#E8E8E6] rounded-md text-xs font-semibold focus:outline-none focus:border-black text-black transition-colors"
+                    className="w-full h-9 px-3 bg-[#F5F5F5] border border-[#E8E8E6] rounded-md text-xs font-semibold focus:outline-none focus:border-black"
                   />
                 </div>
-
-                <div className="space-y-1.5">
-                  <label className="text-[10px] text-zinc-500 font-semibold uppercase tracking-wider block">
-                    {t('postTime')}
-                  </label>
+                <div className="space-y-1">
+                  <label className="text-[10px] text-zinc-500 font-semibold uppercase tracking-wider block">Time</label>
                   <input
                     type="time"
                     value={scheduleTime}
                     onChange={(e) => setScheduleTime(e.target.value)}
-                    className="w-full h-9 px-3 bg-[#F5F5F5] border border-[#E8E8E6] rounded-md text-xs font-semibold focus:outline-none focus:border-black text-black transition-colors"
+                    className="w-full h-9 px-3 bg-[#F5F5F5] border border-[#E8E8E6] rounded-md text-xs font-semibold focus:outline-none focus:border-black"
                   />
                 </div>
               </div>
-
-              {/* Schedule Confirmation Note (No blinking dot) */}
-              {scheduleDate && (
-                <div className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5 bg-zinc-50/80 border border-[#E8E8E6] rounded-lg text-xs">
-                  <div className="flex items-center gap-2 min-w-0">
-                    <Clock className="h-3.5 w-3.5 text-zinc-500 shrink-0" />
-                    <span className="text-zinc-600 font-medium truncate">
-                      Auto-publishing scheduled for: <strong className="text-zinc-950 font-bold">{getFormattedScheduleString()}</strong>
-                    </span>
-                  </div>
-                  <span className="text-[10px] font-mono text-zinc-400 shrink-0">
-                    {Intl.DateTimeFormat().resolvedOptions().timeZone}
-                  </span>
-                </div>
-              )}
-            </div>
-          )}
-
+            )}
+          </div>
         </div>
 
-        {/* RIGHT COLUMN: LIVE MULTI-PLATFORM PREVIEW (5 Cols) */}
-        <div className="lg:col-span-5 sticky top-0 divide-y divide-[#E8E8E6]">
-          
-          <div className="px-6 sm:px-8 py-4">
-            {/* Tabs */}
-            <div className="w-full grid grid-cols-4 gap-1 p-1 bg-zinc-100/90 rounded-lg border border-[#E8E8E6] shrink-0 overflow-x-auto overflow-y-hidden no-scrollbar">
-              <button
-                type="button"
-                onClick={() => setActivePreviewTab('instagram')}
-                className={`h-8 px-2 rounded-md text-xs font-semibold transition-all cursor-pointer flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 leading-none ${
-                  activePreviewTab === 'instagram'
-                    ? 'bg-white text-zinc-950 shadow-3xs'
-                    : 'text-zinc-500 hover:text-zinc-800'
-                }`}
-              >
-                <img src="/channels/instagram.svg" alt="Instagram" className="h-3.5 w-3.5 object-contain shrink-0" />
-                <span>Instagram</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setActivePreviewTab('facebook')}
-                className={`h-8 px-2 rounded-md text-xs font-semibold transition-all cursor-pointer flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 leading-none ${
-                  activePreviewTab === 'facebook'
-                    ? 'bg-white text-zinc-950 shadow-3xs'
-                    : 'text-zinc-500 hover:text-zinc-800'
-                }`}
-              >
-                <div className="h-3.5 w-3.5 rounded-xs overflow-hidden flex items-center justify-center shrink-0">
-                  <img src="/channels/facebook.webp" alt="Facebook" className="h-full w-full object-cover scale-135" />
-                </div>
-                <span>Facebook</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setActivePreviewTab('tiktok')}
-                className={`h-8 px-2 rounded-md text-xs font-semibold transition-all cursor-pointer flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 leading-none ${
-                  activePreviewTab === 'tiktok'
-                    ? 'bg-white text-zinc-950 shadow-3xs'
-                    : 'text-zinc-500 hover:text-zinc-800'
-                }`}
-              >
-                <img src="/channels/tiktok.webp" alt="TikTok" className="h-3.5 w-3.5 object-contain shrink-0" />
-                <span>TikTok</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setActivePreviewTab('linkedin')}
-                className={`h-8 px-2 rounded-md text-xs font-semibold transition-all cursor-pointer flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 leading-none ${
-                  activePreviewTab === 'linkedin'
-                    ? 'bg-white text-zinc-950 shadow-3xs'
-                    : 'text-zinc-500 hover:text-zinc-800'
-                }`}
-              >
-                <img src="/channels/linkedin.png" alt="LinkedIn" className="h-3.5 w-3.5 object-contain shrink-0" />
-                <span>LinkedIn</span>
-              </button>
-            </div>
+        {/* RIGHT COLUMN: PREVIEW PANEL (5 Cols) */}
+        <div className="lg:col-span-5 p-6 sm:p-8 bg-[#FAFAFA] space-y-4">
+          <div className="flex items-center justify-between">
+            <h3 className="text-xs font-bold text-zinc-955 uppercase tracking-wider flex items-center gap-2">
+              <Eye className="h-4 w-4 text-zinc-600" />
+              <span>Live Preview</span>
+            </h3>
+            <span className="text-[11px] font-medium text-zinc-400">
+              {postType === 'reel' ? 'Reel / Video' : 'Feed Post'}
+            </span>
           </div>
 
-          {/* Feed Card Container */}
-          <div className="px-6 sm:px-8 py-7 space-y-4">
-            <div className="bg-zinc-100/60 p-3.5 rounded-xl border border-[#E8E8E6]">
-              {activePreviewTab === 'instagram' ? (
-                /* Instagram Feed Mockup */
-                <div className="bg-white border border-[#E8E8E6] rounded-xl overflow-hidden shadow-3xs max-w-sm mx-auto">
-                  {/* Header */}
-                  <div className="px-3 py-2.5 flex items-center justify-between border-b border-[#F0F0F0]">
-                    <div className="flex items-center gap-2">
-                      <div className="h-7 w-7 rounded-full bg-white border border-[#E8E8E6] flex items-center justify-center p-1 shrink-0 shadow-3xs">
-                        <img src="/channels/instagram.svg" alt="Instagram" className="h-full w-full object-contain" />
-                      </div>
-                      <div>
-                        <span className="text-xs font-bold text-zinc-900 block leading-tight">
-                          {primarySelectedChannel?.handle || primarySelectedChannel?.name || 'brand_official'}
-                        </span>
-                        <span className="text-[9.5px] text-zinc-400">
-                          {postType === 'reel' ? (t('reelBadge') || 'Instagram Reel') : (t('postTypeFeed') || 'Feed Post')}
-                        </span>
-                      </div>
-                    </div>
-                    <MoreHorizontal className="h-4 w-4 text-zinc-400 cursor-pointer hover:text-zinc-600" />
-                  </div>
-
-                  {/* Media Content (Image or Video) */}
-                  {mediaUrls.length > 0 ? (
-                    <div className="aspect-square w-full bg-zinc-950 overflow-hidden relative">
-                      {isVideoMedia(mediaUrls[0], postType) ? (
-                        <div className="relative w-full h-full flex items-center justify-center bg-black">
-                          <video
-                            src={resolveMediaUrl(mediaUrls[0])}
-                            controls
-                            playsInline
-                            className="h-full w-full object-cover"
-                          />
-                          <div className="absolute top-2.5 right-2.5 bg-black/70 backdrop-blur-md px-2 py-0.5 rounded-full border border-white/20 text-[10px] font-semibold text-white flex items-center gap-1 pointer-events-none">
-                            <Film className="h-3 w-3" />
-                            <span>{t('reelBadge') || 'Reel'}</span>
-                          </div>
-                        </div>
-                      ) : (
-                        <img
-                          src={resolveMediaUrl(mediaUrls[0])}
-                          alt={title || 'Preview'}
-                          className="h-full w-full object-cover"
-                        />
-                      )}
-                    </div>
-                  ) : (
-                    <div className="aspect-square w-full bg-zinc-50 border-y border-[#F0F0F0] flex flex-col items-center justify-center text-zinc-400 text-xs font-medium p-4 text-center space-y-1">
-                      <ImageIcon className="h-6 w-6 text-zinc-300" />
-                      <span>No media attached yet</span>
-                    </div>
-                  )}
-
-                  {/* Social Action Icons */}
-                  <div className="px-3 pt-2.5 pb-1 flex items-center justify-between text-zinc-700">
-                    <div className="flex items-center gap-3.5">
-                      <button type="button" className="hover:text-red-500 transition-colors cursor-pointer text-zinc-800">
-                        <Heart className="h-4.5 w-4.5 stroke-[2]" />
-                      </button>
-                      <button type="button" className="hover:text-black transition-colors cursor-pointer text-zinc-800">
-                        <MessageCircle className="h-4.5 w-4.5 stroke-[2]" />
-                      </button>
-                      <button type="button" className="hover:text-black transition-colors cursor-pointer text-zinc-800">
-                        <Send className="h-4 w-4 stroke-[2] -rotate-12" />
-                      </button>
-                    </div>
-                    <button type="button" className="hover:text-black transition-colors cursor-pointer text-zinc-800">
-                      <Bookmark className="h-4.5 w-4.5 stroke-[2]" />
-                    </button>
-                  </div>
-
-                  {/* Caption */}
-                  <div className="p-3 pt-1 text-left space-y-1">
-                    <span className="text-[11px] font-bold text-zinc-955 mr-1.5">
-                      {primarySelectedChannel?.handle || 'brand_official'}
-                    </span>
-                    <span className="text-[11px] text-zinc-800 leading-relaxed whitespace-pre-line font-normal">
-                      {content || t('defaultCaptionPlaceholder') || 'Your post caption will be displayed here in real-time as you compose it.'}
-                    </span>
-                  </div>
-                </div>
-              ) : activePreviewTab === 'facebook' ? (
-                /* Facebook Feed Mockup */
-                <div className="bg-white border border-[#E8E8E6] rounded-xl overflow-hidden shadow-3xs max-w-sm mx-auto">
-                  {/* Header */}
-                  <div className="px-3 py-2.5 flex items-center justify-between border-b border-[#F0F0F0]">
-                    <div className="flex items-center gap-2">
-                      <div className="h-7 w-7 rounded-full bg-white border border-[#E8E8E6] flex items-center justify-center overflow-hidden shrink-0 shadow-3xs">
-                        <img src="/channels/facebook.webp" alt="Facebook" className="h-full w-full object-cover scale-135" />
-                      </div>
-                      <div>
-                        <span className="text-xs font-bold text-zinc-900 block leading-tight">
-                          {primarySelectedChannel?.name || t('companyFacebookPage') || 'Company Facebook Page'}
-                        </span>
-                        <div className="flex items-center gap-1 text-[9.5px] text-zinc-400">
-                          <span>Just now</span>
-                          <span>·</span>
-                          <Globe className="h-2.5 w-2.5 text-zinc-400" />
-                        </div>
-                      </div>
-                    </div>
-                    <MoreHorizontal className="h-4 w-4 text-zinc-400 cursor-pointer hover:text-zinc-600" />
-                  </div>
-
-                  {/* Text */}
-                  <div className="p-3 text-[11px] text-zinc-800 leading-relaxed whitespace-pre-line text-left">
-                    {content || t('defaultCaptionPlaceholder') || 'Your post caption will be displayed here in real-time as you compose it.'}
-                  </div>
-
-                  {/* Media */}
-                  {mediaUrls.length > 0 && (
-                    <div className="aspect-[16/9] w-full bg-black overflow-hidden relative">
-                      {isVideoMedia(mediaUrls[0], postType) ? (
-                        <video
-                          src={resolveMediaUrl(mediaUrls[0])}
-                          controls
-                          playsInline
-                          className="h-full w-full object-contain"
-                        />
-                      ) : (
-                        <img
-                          src={resolveMediaUrl(mediaUrls[0])}
-                          alt={title || 'Preview'}
-                          className="h-full w-full object-cover"
-                        />
-                      )}
-                    </div>
-                  )}
-
-                  {/* Engagement Bar */}
-                  <div className="px-3 py-2 border-t border-[#E8E8E6] flex items-center justify-between text-[11px] text-zinc-500 font-semibold">
-                    <button type="button" className="flex items-center gap-1.5 hover:text-black transition-colors cursor-pointer">
-                      <ThumbsUp className="h-3.5 w-3.5 text-zinc-500" />
-                      <span>Like</span>
-                    </button>
-                    <button type="button" className="flex items-center gap-1.5 hover:text-black transition-colors cursor-pointer">
-                      <MessageSquare className="h-3.5 w-3.5 text-zinc-500" />
-                      <span>Comment</span>
-                    </button>
-                    <button type="button" className="flex items-center gap-1.5 hover:text-black transition-colors cursor-pointer">
-                      <Share2 className="h-3.5 w-3.5 text-zinc-500" />
-                      <span>Share</span>
-                    </button>
-                  </div>
-                </div>
-              ) : activePreviewTab === 'tiktok' ? (
-                /* TikTok Mobile Mockup */
-                <div className="relative mx-auto max-w-[280px] sm:max-w-[300px] aspect-[9/16] rounded-2xl bg-black border-4 border-zinc-900 overflow-hidden shadow-2xl flex flex-col justify-between text-white select-none">
-                  {/* Video or Placeholder Background */}
-                  {mediaUrls.length > 0 && isVideoMedia(mediaUrls[0], postType) ? (
-                    <video
-                      src={resolveMediaUrl(mediaUrls[0])}
-                      controls
-                      playsInline
-                      loop
-                      className="absolute inset-0 h-full w-full object-cover"
-                    />
-                  ) : mediaUrls.length > 0 ? (
-                    <div className="absolute inset-0 h-full w-full">
-                      <img
-                        src={resolveMediaUrl(mediaUrls[0])}
-                        alt={title || 'TikTok Media'}
-                        className="h-full w-full object-cover opacity-80"
-                      />
-                      <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-black/40" />
-                    </div>
-                  ) : (
-                    <div className="absolute inset-0 flex flex-col items-center justify-center p-6 text-center bg-zinc-950 text-zinc-400 space-y-2">
-                      <Film className="h-8 w-8 text-zinc-600" />
-                      <span className="text-xs font-medium text-zinc-400">Attach a vertical video (.mp4, .mov) to simulate TikTok feed player</span>
-                    </div>
-                  )}
-
-                  {/* Top Bar: Live, Following, For You, Search */}
-                  <div className="relative z-10 pt-3 px-4 flex items-center justify-between text-white drop-shadow-md">
-                    <span className="text-[11px] font-semibold text-white/60">LIVE</span>
-                    <div className="flex items-center gap-3 text-xs font-bold">
-                      <span className="text-white/60 cursor-pointer">Following</span>
-                      <div className="relative cursor-pointer">
-                        <span className="text-white">For You</span>
-                        <div className="h-0.5 w-6 bg-white mx-auto mt-0.5 rounded-full" />
-                      </div>
-                    </div>
-                    <div className="h-4 w-4 flex items-center justify-center text-white/80">
-                      <Eye className="h-3.5 w-3.5" />
-                    </div>
-                  </div>
-
-                  {/* Spacer */}
-                  <div className="flex-1" />
-
-                  {/* Middle / Right Action Rail & Bottom Caption Info */}
-                  <div className="relative z-10 p-3 pb-4 flex items-end justify-between gap-3">
-                    {/* Left: User handle, caption, music ticker */}
-                    <div className="flex-1 min-w-0 text-left space-y-1.5 drop-shadow-md">
-                      <div className="flex items-center gap-1.5">
-                        <span className="text-xs font-bold text-white truncate">
-                          @{primarySelectedChannel?.handle || primarySelectedChannel?.name?.toLowerCase().replace(/\s+/g, '_') || 'brand_official'}
-                        </span>
-                        <span className="h-1.5 w-1.5 rounded-full bg-[#25F4EE]" />
-                      </div>
-
-                      <p className="text-[11px] text-white/90 line-clamp-3 leading-snug font-normal whitespace-pre-line">
-                        {content || t('defaultTikTokCaptionPlaceholder') || 'Your TikTok caption and hashtags will appear here...'}
-                      </p>
-
-                      <div className="flex items-center gap-1.5 text-[10px] text-white/80">
-                        <span className="animate-pulse">♫</span>
-                        <span className="truncate">Original Sound - @{primarySelectedChannel?.handle || 'brand_official'}</span>
-                      </div>
-                    </div>
-
-                    {/* Right Rail: Profile (+), Heart, Comment, Bookmark, Share, Vinyl */}
-                    <div className="flex flex-col items-center gap-3 shrink-0 pb-1 text-white">
-                      {/* Avatar with Plus */}
-                      <div className="relative mb-1">
-                        <div className="h-9 w-9 rounded-full border border-white/80 bg-zinc-900 overflow-hidden flex items-center justify-center p-1">
-                          <img src="/channels/tiktok.webp" alt="TikTok" className="h-full w-full object-contain" />
-                        </div>
-                        <div className="absolute -bottom-1 left-1/2 -translate-x-1/2 h-3.5 w-3.5 rounded-full bg-[#FE2C55] text-white flex items-center justify-center text-[10px] font-black shadow-sm">
-                          +
-                        </div>
-                      </div>
-
-                      {/* Heart */}
-                      <div className="flex flex-col items-center gap-0.5">
-                        <Heart className="h-5 w-5 fill-white/20 stroke-white stroke-[2]" />
-                        <span className="text-[9px] font-semibold">12.4K</span>
-                      </div>
-
-                      {/* Comment */}
-                      <div className="flex flex-col items-center gap-0.5">
-                        <MessageCircle className="h-5 w-5 stroke-white stroke-[2]" />
-                        <span className="text-[9px] font-semibold">348</span>
-                      </div>
-
-                      {/* Bookmark */}
-                      <div className="flex flex-col items-center gap-0.5">
-                        <Bookmark className="h-5 w-5 stroke-white stroke-[2]" />
-                        <span className="text-[9px] font-semibold">892</span>
-                      </div>
-
-                      {/* Share */}
-                      <div className="flex flex-col items-center gap-0.5">
-                        <Share2 className="h-5 w-5 stroke-white stroke-[2]" />
-                        <span className="text-[9px] font-semibold">154</span>
-                      </div>
-
-                      {/* Spinning Vinyl Record Disc */}
-                      <div className="h-8 w-8 rounded-full border-2 border-zinc-800 bg-zinc-900 flex items-center justify-center animate-spin" style={{ animationDuration: '4s' }}>
-                        <div className="h-3 w-3 rounded-full bg-zinc-950 border border-zinc-700" />
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              ) : (
-                /* LinkedIn Feed Mockup */
-                <div className="bg-white border border-[#E8E8E6] rounded-xl overflow-hidden shadow-3xs max-w-sm mx-auto text-left select-none">
-                  {/* LinkedIn Header */}
-                  <div className="px-3.5 py-3 flex items-start justify-between border-b border-[#F0F0F0]">
-                    <div className="flex items-start gap-2.5">
-                      <div className="h-9 w-9 rounded-md bg-[#0A66C2]/10 border border-[#0A66C2]/20 flex items-center justify-center overflow-hidden shrink-0 shadow-3xs">
-                        <img src="/channels/linkedin.png" alt="LinkedIn" className="h-5 w-5 object-contain" />
-                      </div>
-                      <div className="text-left min-w-0">
-                        <div className="flex items-center gap-1.5 flex-wrap">
-                          <span className="text-xs font-bold text-zinc-900 leading-tight truncate">
-                            {primarySelectedChannel?.name || t('companyLinkedInPage') || 'Company LinkedIn Page'}
-                          </span>
-                          <span className="text-[10px] text-zinc-400 font-medium">• 1st</span>
-                        </div>
-                        <span className="text-[10px] text-zinc-500 block leading-tight truncate">
-                          Enterprise Social Hub & Messaging
-                        </span>
-                        <div className="flex items-center gap-1 text-[9.5px] text-zinc-400 mt-0.5">
-                          <span>Just now</span>
-                          <span>•</span>
-                          <Globe className="h-2.5 w-2.5 text-zinc-400" />
-                        </div>
-                      </div>
-                    </div>
-                    <MoreHorizontal className="h-4 w-4 text-zinc-400 cursor-pointer hover:text-zinc-600 shrink-0" />
-                  </div>
-
-                  {/* LinkedIn Commentary / Caption */}
-                  <div className="p-3.5 text-[11.5px] text-zinc-800 leading-relaxed whitespace-pre-line text-left">
-                    {content || (
-                      <span className="text-zinc-400 italic">Your LinkedIn post commentary, thoughts, and hashtags will appear here...</span>
-                    )}
-                  </div>
-
-                  {/* Media */}
-                  {mediaUrls.length > 0 && (
-                    <div className="w-full bg-zinc-100 overflow-hidden relative flex items-center justify-center border-t border-b border-zinc-100">
-                      {isVideoMedia(mediaUrls[0], postType) ? (
-                        <video
-                          src={resolveMediaUrl(mediaUrls[0])}
-                          controls
-                          playsInline
-                          className="w-full max-h-72 object-contain"
-                        />
-                      ) : (
-                        <img
-                          src={resolveMediaUrl(mediaUrls[0])}
-                          alt={title || 'LinkedIn Media'}
-                          className="w-full max-h-72 object-cover"
-                        />
-                      )}
-                    </div>
-                  )}
-
-                  {/* LinkedIn Reaction Counts */}
-                  <div className="px-3.5 py-2 flex items-center justify-between text-[10px] text-zinc-500 border-b border-[#F0F0F0]">
-                    <div className="flex items-center gap-1">
-                      <div className="flex -space-x-1 items-center">
-                        <span className="h-4 w-4 rounded-full bg-[#0A66C2] flex items-center justify-center text-white text-[9px] shadow-3xs">👍</span>
-                        <span className="h-4 w-4 rounded-full bg-red-500 flex items-center justify-center text-white text-[9px] shadow-3xs">❤️</span>
-                        <span className="h-4 w-4 rounded-full bg-amber-500 flex items-center justify-center text-white text-[9px] shadow-3xs">💡</span>
-                      </div>
-                      <span className="font-semibold text-zinc-600 ml-1">24</span>
-                    </div>
-                    <div className="flex items-center gap-2 text-zinc-500 font-medium">
-                      <span>4 comments</span>
-                      <span>•</span>
-                      <span>2 reposts</span>
-                    </div>
-                  </div>
-
-                  {/* LinkedIn Action Bar (Like, Comment, Repost, Send) */}
-                  <div className="px-2 py-1.5 flex items-center justify-between text-[11px] text-zinc-600 font-bold">
-                    <button type="button" className="flex-1 py-1.5 flex items-center justify-center gap-1.5 hover:bg-zinc-50 rounded-md transition-colors cursor-pointer">
-                      <ThumbsUp className="h-3.5 w-3.5 text-zinc-500" />
-                      <span>Like</span>
-                    </button>
-                    <button type="button" className="flex-1 py-1.5 flex items-center justify-center gap-1.5 hover:bg-zinc-50 rounded-md transition-colors cursor-pointer">
-                      <MessageSquare className="h-3.5 w-3.5 text-zinc-500" />
-                      <span>Comment</span>
-                    </button>
-                    <button type="button" className="flex-1 py-1.5 flex items-center justify-center gap-1.5 hover:bg-zinc-50 rounded-md transition-colors cursor-pointer">
-                      <Repeat2 className="h-3.5 w-3.5 text-zinc-500" />
-                      <span>Repost</span>
-                    </button>
-                    <button type="button" className="flex-1 py-1.5 flex items-center justify-center gap-1.5 hover:bg-zinc-50 rounded-md transition-colors cursor-pointer">
-                      <Send className="h-3.5 w-3.5 text-zinc-500" />
-                      <span>Send</span>
-                    </button>
-                  </div>
-                </div>
-              )}
-            </div>
-
-            <div className="p-2.5 bg-neutral-50 rounded-lg border border-[#E8E8E6] flex items-center gap-2 text-[10.5px] text-zinc-500">
-              <HelpCircle className="h-3.5 w-3.5 text-zinc-400 shrink-0" />
-              <span>Simulated preview closely mirrors the official Facebook, Instagram, TikTok, and LinkedIn platforms.</span>
-            </div>
+          <div className="grid grid-cols-4 border-b border-[#E8E8E6] bg-white rounded-t-lg">
+            {(['instagram', 'facebook', 'tiktok', 'linkedin'] as const).map((tab) => (
+              <button
+                key={tab}
+                type="button"
+                onClick={() => setActivePreviewTab(tab)}
+                className={`py-2.5 text-xs font-semibold capitalize transition-all cursor-pointer border-b-2 ${
+                  activePreviewTab === tab
+                    ? 'border-black text-black'
+                    : 'border-transparent text-zinc-500 hover:text-black'
+                }`}
+              >
+                {tab}
+              </button>
+            ))}
           </div>
 
+          <div className="bg-white border border-[#E8E8E6] rounded-xl p-4 space-y-3">
+            <div className="flex items-center gap-2.5">
+              <div className="h-8 w-8 rounded-full bg-[#F5F5F5] border border-[#E8E8E6] flex items-center justify-center font-bold text-xs text-zinc-700 shrink-0">
+                {primarySelectedChannel ? primarySelectedChannel.name.charAt(0).toLowerCase() : 'd'}
+              </div>
+              <div className="min-w-0">
+                <p className="text-xs font-bold text-zinc-950 truncate">
+                  {primarySelectedChannel ? primarySelectedChannel.name : 'devSphere'}
+                </p>
+                <p className="text-[10.5px] text-zinc-400 font-medium capitalize">
+                  {activePreviewTab} • Public
+                </p>
+              </div>
+            </div>
+
+            {title && <h4 className="text-xs font-bold text-zinc-950">{title}</h4>}
+            <p className="text-xs text-zinc-600 leading-relaxed whitespace-pre-line">
+              {content || 'Your caption preview will appear here as you type...'}
+            </p>
+
+            {mediaUrls.length > 0 && (
+              <div className="rounded-lg overflow-hidden border border-[#E8E8E6] bg-black aspect-square flex items-center justify-center">
+                {isVideoMedia(mediaUrls[0], postType) ? (
+                  <video src={resolveMediaUrl(mediaUrls[0])} controls className="max-h-full max-w-full object-contain" />
+                ) : (
+                  <img src={resolveMediaUrl(mediaUrls[0])} alt="Preview" className="max-h-full max-w-full object-contain" />
+                )}
+              </div>
+            )}
+          </div>
         </div>
-
       </div>
     </div>
   );
